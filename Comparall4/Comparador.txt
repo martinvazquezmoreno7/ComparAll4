@@ -1,0 +1,578 @@
+import React, { useState, useEffect, lazy, Suspense } from "react";
+import { Oferta } from "@/entities/Oferta";
+import { Search, SlidersHorizontal, Filter } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { motion, AnimatePresence } from "framer-motion";
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+
+// Lazy load de componentes pesados
+const FiltrosOferta = lazy(() => import("../components/comparador/FiltrosOferta"));
+const TarjetaOferta = lazy(() => import("../components/comparador/TarjetaOferta"));
+const ComparadorLadoLado = lazy(() => import("../components/comparador/ComparadorLadoLado"));
+const ConfiguradorOfertas = lazy(() => import("../components/comparador/ConfiguradorOfertas"));
+
+// Componente de loading
+const LoadingSpinner = () => (
+  <div className="flex items-center justify-center p-8">
+    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-500"></div>
+  </div>
+);
+
+export default function Comparador() {
+  const [ofertas, setOfertas] = useState([]);
+  const [showResults, setShowResults] = useState(false);
+  const [configUsuario, setConfigUsuario] = useState(null);
+  const [filtrosAdicionales, setFiltrosAdicionales] = useState({
+    operadoras: [],
+    precioMax: 200,
+    busqueda: ""
+  });
+  const [ofertasComparar, setOfertasComparar] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showFilters, setShowFilters] = useState(false);
+
+  useEffect(() => {
+    cargarOfertas();
+  }, []);
+
+  const cargarOfertas = async () => {
+    setIsLoading(true);
+    const datos = await Oferta.list();
+    setOfertas(datos);
+    setIsLoading(false);
+  };
+
+  const handleConfigComplete = (config) => {
+    setConfigUsuario(config);
+    setShowResults(true);
+  };
+
+  const calcularPrecioFinal = (oferta, config) => {
+    if (!config) return { precio: oferta.precio_base || 0, esPromocional: false };
+
+    let precioFinal = oferta.precio_base || 0;
+    let esPromocional = false;
+
+    // Aplicar promoción si existe
+    if (oferta.promocion_precio_base) {
+      precioFinal = oferta.promocion_precio_base;
+      esPromocional = true;
+    }
+
+    // Añadir líneas adicionales según la configuración del usuario
+    if (config.lineasMoviles && config.lineasMoviles > 1 && oferta.tipo.includes('movil')) {
+      const lineasBase = oferta.lineas_moviles_base || 1;
+      const lineasAdicionales = config.lineasMoviles - lineasBase;
+      
+      if (lineasAdicionales > 0 && oferta.precio_linea_adicional) {
+        precioFinal += lineasAdicionales * oferta.precio_linea_adicional;
+      }
+    }
+
+    // El coste de la línea fija ya no se añade aquí, se filtra directamente.
+
+    // Añadir coste de TV si el tipo lo incluye
+    if (config.tipo === 'fibra_movil_tv' && oferta.opciones_tv && oferta.opciones_tv.length > 0) {
+      // Find the cheapest TV package
+      const paqueteTvMasBarato = oferta.opciones_tv.reduce((min, p) => p.precio < min.precio ? p : min, oferta.opciones_tv[0]);
+      precioFinal += paqueteTvMasBarato.precio;
+    }
+
+    // Añadir coste de plataformas de streaming
+    if (config.plataformas && config.plataformas.length > 0 && oferta.opciones_streaming) {
+      config.plataformas.forEach((plataforma) => {
+        // Normalizar nombres para comparación más flexible
+        const plataformaNormalizada = plataforma.toLowerCase().replace(/[^a-z0-9]/g, '');
+        
+        const incluidaEnBase = oferta.plataformas_incluidas_base?.some(p_incluida => {
+          const incluidaNormalizada = p_incluida.toLowerCase().replace(/[^a-z0-9]/g, '');
+          return incluidaNormalizada.includes(plataformaNormalizada) || plataformaNormalizada.includes(incluidaNormalizada);
+        });
+
+        if (!incluidaEnBase) {
+          const opcion = oferta.opciones_streaming.find((opt) => {
+            const opcionNormalizada = opt.nombre.toLowerCase().replace(/[^a-z0-9]/g, '');
+            return opcionNormalizada.includes(plataformaNormalizada) || plataformaNormalizada.includes(opcionNormalizada);
+          });
+          if (opcion) {
+            precioFinal += opcion.precio;
+          }
+        }
+      });
+    }
+
+    return { precio: precioFinal, esPromocional };
+  };
+
+  const filtrarOfertas = () => {
+    if (!configUsuario) return [];
+
+    console.log("🔍 CONFIG USUARIO:", configUsuario);
+    console.log("🔍 lineaFija value:", configUsuario.lineaFija, "type:", typeof configUsuario.lineaFija);
+
+    const ofertasFiltradasIniciales = ofertas.filter((oferta) => {
+      
+      // ==========================================
+      // FILTRO #1: LÍNEA FIJA (PRIMERO DE TODO)
+      // ==========================================
+      if (configUsuario.tipo && configUsuario.tipo.includes('fibra') && configUsuario.lineaFija === true) {
+        console.log(`\n🔍 Evaluando oferta: ${oferta.operadora} - ${oferta.nombre_oferta}`);
+        console.log(`   incluye_linea_fija: ${oferta.incluye_linea_fija} (tipo: ${typeof oferta.incluye_linea_fija})`);
+        
+        // Bloquear operadoras sin fijo
+        const operadorasSinFijo = ['Lowi', 'Pepephone', 'Finetwork', 'Simyo'];
+        if (operadorasSinFijo.includes(oferta.operadora)) {
+          console.log(`   ❌ RECHAZADA: Operadora sin fijo en lista negra`);
+          return false;
+        }
+        
+        // Bloquear ofertas sin fijo
+        if (oferta.incluye_linea_fija !== true) {
+          console.log(`   ❌ RECHAZADA: incluye_linea_fija no es true`);
+          return false;
+        }
+        
+        console.log(`   ✅ ACEPTADA: Tiene línea fija`);
+      }
+      
+      // ==========================================
+      // FILTRO #2: TIPO DE SERVICIO
+      // ==========================================
+      if (configUsuario.tipo === 'fibra_movil_tv') {
+        if (oferta.tipo !== 'fibra_movil_tv' &&
+        !(oferta.tipo === 'fibra_movil' && (oferta.opciones_tv?.length > 0 || oferta.incluye_tv))) {
+          return false;
+        }
+      } else if (oferta.tipo !== configUsuario.tipo) {
+        return false;
+      }
+
+      // ==========================================
+      // FILTRO #3: OPERADORAS A EVITAR
+      // ==========================================
+      if (configUsuario.operadorasEvitar && configUsuario.operadorasEvitar.includes(oferta.operadora)) {
+        return false;
+      }
+
+      // ==========================================
+      // FILTRO #4: USO INTENSO WIFI
+      // ==========================================
+      if (configUsuario.tipo.includes('fibra') && configUsuario.usoWifi === 'intenso') {
+        if (oferta.velocidad_fibra && !oferta.velocidad_fibra.includes('1Gb') && oferta.adecuada_para_uso_intenso !== true) {
+          return false;
+        }
+      }
+
+      // ==========================================
+      // FILTRO #5: USO INTENSO GIGAS
+      // ==========================================
+      if (configUsuario.tipo.includes('movil') && configUsuario.usoGigas === 'intenso') {
+        if (oferta.gb_linea_principal && oferta.gb_linea_principal < 100 && oferta.gb_linea_principal !== 999) {
+          return false;
+        }
+      }
+      
+      // ==========================================
+      // FILTRO #6: LÍNEAS MÓVILES
+      // ==========================================
+      if (configUsuario.lineasMoviles && configUsuario.lineasMoviles > 1 && oferta.tipo.includes('movil')) {
+        const lineasBase = oferta.lineas_moviles_base || 1;
+        const maxLineasPosibles = lineasBase + (oferta.max_lineas_adicionales || 0);
+        
+        if (configUsuario.lineasMoviles > maxLineasPosibles) {
+          return false;
+        }
+      }
+      
+      // ==========================================
+      // FILTRO #7: PLATAFORMAS STREAMING
+      // ==========================================
+      if (configUsuario.plataformas && configUsuario.plataformas.length > 0) {
+        const puedeOfrecerTodasLasPlataformas = configUsuario.plataformas.every((plataforma) => {
+          // Normalizar nombres para comparación más flexible (eliminar espacios, guiones, etc.)
+          const plataformaNormalizada = plataforma.toLowerCase().replace(/[^a-z0-9]/g, '');
+          
+          // Comprobar si está incluida en la base
+          const incluida = oferta.plataformas_incluidas_base?.some(p_incluida => {
+            const incluidaNormalizada = p_incluida.toLowerCase().replace(/[^a-z0-9]/g, '');
+            
+            // Direct match
+            if (incluidaNormalizada.includes(plataformaNormalizada) || plataformaNormalizada.includes(incluidaNormalizada)) {
+              return true;
+            }
+
+            // Special handling for HBO / Max
+            const isHboUser = plataformaNormalizada.includes("hbo");
+            const isMaxUser = plataformaNormalizada.includes("max") || plataformaNormalizada.includes("hbomax");
+            const isHboOffer = incluidaNormalizada.includes("hbo");
+            const isMaxOffer = incluidaNormalizada.includes("max") || incluidaNormalizada.includes("hbomax");
+
+            if ((isHboUser && isMaxOffer) || (isMaxUser && isHboOffer)) {
+              return true;
+            }
+            
+            return false;
+          });
+          
+          // Comprobar si está como opción extra
+          const opcional = oferta.opciones_streaming?.some((opt) => {
+            const opcionNormalizada = opt.nombre.toLowerCase().replace(/[^a-z0-9]/g, '');
+            
+            // Direct match
+            if (opcionNormalizada.includes(plataformaNormalizada) || plataformaNormalizada.includes(opcionNormalizada)) {
+              return true;
+            }
+
+            // Special handling for HBO / Max
+            const isHboUser = plataformaNormalizada.includes("hbo");
+            const isMaxUser = plataformaNormalizada.includes("max") || plataformaNormalizada.includes("hbomax");
+            const isHboOffer = opcionNormalizada.includes("hbo");
+            const isMaxOffer = opcionNormalizada.includes("max") || opcionNormalizada.includes("hbomax");
+
+            if ((isHboUser && isMaxOffer) || (isMaxUser && isHboOffer)) {
+              return true;
+            }
+            
+            return false;
+          });
+          
+          // Si no está ni incluida ni como opción, pero la oferta no tiene definidas estas opciones, la aceptamos
+          const sinDatosDefinidos = !oferta.plataformas_incluidas_base && !oferta.opciones_streaming;
+          
+          return incluida || opcional || sinDatosDefinidos;
+        });
+        if (!puedeOfrecerTodasLasPlataformas) {
+          return false;
+        }
+      }
+
+      // ==========================================
+      // FILTRO #8: FILTROS ADICIONALES SIDEBAR
+      // ==========================================
+      if (filtrosAdicionales.operadoras && filtrosAdicionales.operadoras.length > 0 && !filtrosAdicionales.operadoras.includes(oferta.operadora)) return false;
+      if (filtrosAdicionales.busqueda) {
+        const termino = filtrosAdicionales.busqueda.toLowerCase();
+        const textoOferta = `${oferta.operadora} ${oferta.nombre_oferta} ${oferta.caracteristicas?.join(' ') || ''}`.toLowerCase();
+        if (!textoOferta.includes(termino)) return false;
+      }
+
+      // ==========================================
+      // FILTRO #9: PRECIO
+      // ==========================================
+      const { precio } = calcularPrecioFinal(oferta, configUsuario);
+      if (precio > filtrosAdicionales.precioMax) return false;
+
+      return true;
+    });
+
+    console.log(`\n📊 RESULTADO: ${ofertasFiltradasIniciales.length} ofertas después del filtro inicial`);
+
+    // Agrupar por operadora y seleccionar la mejor (o las mejores si el precio es idéntico)
+    const ofertasAgrupadas = ofertasFiltradasIniciales.reduce((acc, oferta) => {
+      const { precio } = calcularPrecioFinal(oferta, configUsuario);
+      const ofertaActual = { ...oferta, precioCalculado: precio };
+
+      if (!acc[oferta.operadora]) {
+        acc[oferta.operadora] = [ofertaActual];
+      } else {
+        const mejorPrecioActual = acc[oferta.operadora][0].precioCalculado;
+        // Permitir un margen de precio, por ejemplo 1€ de diferencia
+        if (precio < mejorPrecioActual - 1) {
+          acc[oferta.operadora] = [ofertaActual]; // Nuevo mejor precio, reemplazar
+        } else if (Math.abs(precio - mejorPrecioActual) <= 1) {
+          acc[oferta.operadora].push(ofertaActual); // Mismo precio o muy similar, añadir
+        }
+      }
+      return acc;
+    }, {});
+
+    // Convertir a array y ordenar por precio de menor a mayor
+    const ofertasFinales = Object.values(ofertasAgrupadas).flat();
+    return ofertasFinales.sort((a, b) => a.precioCalculado - b.precioCalculado);
+  };
+
+  const ofertasFiltradas = filtrarOfertas();
+
+  const manejarComparacion = (oferta) => {
+    if (ofertasComparar.find((o) => o.id === oferta.id)) {
+      setOfertasComparar((prev) => prev.filter((o) => o.id !== oferta.id));
+    } else if (ofertasComparar.length < 3) {
+      setOfertasComparar((prev) => [...prev, oferta]);
+    }
+  };
+
+  const eliminarDeComparacion = (ofertaId) => {
+    setOfertasComparar((prev) => prev.filter((o) => o.id !== ofertaId));
+  };
+
+  const limpiarComparacion = () => {
+    setOfertasComparar([]);
+  };
+
+  const limpiarFiltrosAdicionales = () => {
+    setFiltrosAdicionales({
+      operadoras: [],
+      precioMax: 200,
+      busqueda: ""
+    });
+  };
+
+  const tienesFiltrosActivos = () => {
+    return filtrosAdicionales.operadoras?.length > 0 ||
+    filtrosAdicionales.precioMax < 200;
+  };
+
+  return (
+    <div className="neumorphic-bg-main">
+      {/* Hero Section - Solo se muestra cuando no hay resultados O en desktop siempre */}
+      {!showResults && (
+        <div className="text-gray-700 py-4 md:py-16 relative overflow-hidden">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="text-center">
+              <motion.h1 className="hidden md:block mb-4 text-3xl font-bold md:text-6xl md:mb-6"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6 }}>
+                Encuentra tu oferta perfecta
+              </motion.h1>
+              <motion.p
+                className="hidden md:block text-base md:text-2xl text-gray-600 mb-6 md:mb-8 max-w-3xl mx-auto"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.2 }}>
+                Te ayudamos a encontrar la mejor oferta según tus necesidades y preferencias
+              </motion.p>
+
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.5, delay: 0.4 }}>
+                <Suspense fallback={<LoadingSpinner />}>
+                  <ConfiguradorOfertas onComplete={handleConfigComplete} />
+                </Suspense>
+              </motion.div>
+              </div>
+              </div>
+              </div>
+              )}
+
+      {/* Contenido principal */}
+      <AnimatePresence>
+      {showResults &&
+        <motion.div
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 md:py-8"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.8 }}>
+
+          <div className="flex flex-col lg:flex-row gap-8">
+            {/* Sidebar con filtros (Desktop) */}
+            <div className="lg:w-80 flex-shrink-0 hidden lg:block">
+              <Suspense fallback={<LoadingSpinner />}>
+                <FiltrosOferta
+                  filtros={filtrosAdicionales}
+                  onFiltrosChange={setFiltrosAdicionales}
+                  onLimpiarFiltros={limpiarFiltrosAdicionales}
+                  totalOfertas={ofertasFiltradas.length}
+                  operadorasDisponibles={[...new Set(ofertas.map((o) => o.operadora))]} />
+              </Suspense>
+            </div>
+
+            {/* Grid de ofertas */}
+            <div className="flex-1">
+              {/* Botones de acción (Mobile y Desktop) */}
+              <div className="flex items-center gap-2 mb-2 md:mb-4">
+                <Button variant="ghost" onClick={() => {setShowResults(false);setConfigUsuario(null);}} className="neumorphic-button flex-1 flex items-center gap-2 text-gray-600 text-xs py-2 h-auto">
+                  <SlidersHorizontal className="w-3 h-3" />
+                  <span className="hidden md:inline">Empezar de nuevo</span>
+                  <span className="md:hidden">Nuevo</span>
+                </Button>
+                {/* Botón de filtros para móvil */}
+                <Sheet open={showFilters} onOpenChange={setShowFilters}>
+                  <SheetTrigger asChild>
+                    <Button variant="ghost" className="lg:hidden neumorphic-button flex-1 flex items-center gap-2 text-gray-600 relative text-xs py-2 h-auto">
+                      <Filter className="w-3 h-3" />
+                      Filtros
+                      {tienesFiltrosActivos() && <span className="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full border-2 border-[#f0f2f5]"></span>}
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent className="neumorphic-bg-main border-none">
+                    <SheetHeader>
+                      <SheetTitle>Filtros adicionales</SheetTitle>
+                    </SheetHeader>
+                    <Suspense fallback={<LoadingSpinner />}>
+                      <FiltrosOferta
+                        filtros={filtrosAdicionales}
+                        onFiltrosChange={setFiltrosAdicionales}
+                        onLimpiarFiltros={limpiarFiltrosAdicionales}
+                        totalOfertas={ofertasFiltradas.length}
+                        operadorasDisponibles={[...new Set(ofertas.map((o) => o.operadora))]} />
+                    </Suspense>
+                  </SheetContent>
+                </Sheet>
+              </div>
+
+              {/* Resumen de configuración */}
+              {configUsuario && (
+                <div className="neumorphic-out p-2 md:p-4 mb-2 md:mb-4">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <h3 className="font-semibold text-gray-800 text-xs md:text-base">Tu búsqueda:</h3>
+                    {configUsuario.precioActual && (
+                      <div className="text-right">
+                        <p className="text-[10px] text-gray-500">Pagas ahora</p>
+                        <p className="text-sm md:text-lg font-bold text-blue-600">{configUsuario.precioActual.toFixed(2)}€/mes</p>
+                      </div>
+                    )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-sm">
+                      <span className="neumorphic-button px-2 py-0.5 text-[10px] md:text-xs">
+                      {configUsuario.tipo === 'fibra_movil_tv' ? 'Fibra + Móvil + TV' :
+                    configUsuario.tipo === 'fibra_movil' ? 'Fibra + Móvil' :
+                    configUsuario.tipo === 'fibra' ? 'Solo Fibra' : 'Solo Móvil'}
+                    </span>
+                    {configUsuario.tipo.includes('fibra') && (
+                      <span className="neumorphic-button px-2 py-0.5 text-[10px] md:text-xs">
+                        Wifi: {configUsuario.usoWifi}
+                      </span>
+                    )}
+                    {configUsuario.tipo.includes('movil') && (
+                      <>
+                        <span className="neumorphic-button px-2 py-0.5 text-[10px] md:text-xs">
+                          Datos: {configUsuario.usoGigas}
+                        </span>
+                        <span className="neumorphic-button px-2 py-0.5 text-[10px] md:text-xs">
+                          {configUsuario.lineasMoviles} línea{configUsuario.lineasMoviles > 1 ? 's' : ''}
+                        </span>
+                      </>
+                    )}
+                    {configUsuario.plataformas?.length > 0 && (
+                      <span className="neumorphic-button px-2 py-0.5 text-[10px] md:text-xs">
+                        TV con: {configUsuario.plataformas.join(', ')}
+                      </span>
+                    )}
+                    {configUsuario.lineaFija && (
+                      <span className="neumorphic-button px-2 py-0.5 text-[10px] md:text-xs">
+                        Con Fijo
+                      </span>
+                    )}
+                    {configUsuario.operadorasEvitar.length > 0 && (
+                      <span className="neumorphic-button px-2 py-0.5 text-[10px] md:text-xs">
+                        Evitando {configUsuario.operadorasEvitar.length} operadora{configUsuario.operadorasEvitar.length > 1 ? 's' : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Grid de ofertas */}
+              {isLoading ? (
+                /* Desktop Loading */
+                <div className="hidden md:grid grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6">
+                    {[...Array(6)].map((_, i) =>
+                <div key={i} className="h-96 neumorphic-out animate-pulse"></div>
+                )}
+                </div>
+              ) : (
+                <div>
+                  {/* Desktop Grid */}
+                  <div className="hidden md:block">
+                    <AnimatePresence>
+                      <motion.div
+                      className="grid grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.5 }}>
+                        <Suspense fallback={<LoadingSpinner />}>
+                          {ofertasFiltradas.map((oferta, index) =>
+                            <motion.div
+                              key={`${oferta.id}-${index}`}
+                              initial={{ opacity: 0, y: 20 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.3, delay: index * 0.05 }}
+                              className="h-full">
+                                <TarjetaOferta
+                              oferta={oferta}
+                              configUsuario={configUsuario}
+                              calcularPrecioFinal={calcularPrecioFinal}
+                              onComparar={manejarComparacion}
+                              estaEnComparacion={ofertasComparar.some((o) => o.id === oferta.id)} />
+                            </motion.div>
+                          )}
+                        </Suspense>
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Mobile Carousel */}
+                  <div className="md:hidden">
+                    <div className="mb-4">
+                      <p className="text-sm text-gray-600 font-medium">{ofertasFiltradas.length} ofertas encontradas</p>
+                    </div>
+                    <div className="overflow-x-auto pb-4">
+                      <div className="flex gap-4 w-max">
+                        <Suspense fallback={<LoadingSpinner />}>
+                          {ofertasFiltradas.map((oferta, index) => (
+                            <motion.div
+                              key={`mobile-${oferta.id}-${index}`}
+                              initial={{ opacity: 0, x: 20 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{ duration: 0.3, delay: index * 0.05 }}
+                              className="w-80 flex-shrink-0"
+                            >
+                              <TarjetaOferta
+                                oferta={oferta}
+                                configUsuario={configUsuario}
+                                calcularPrecioFinal={calcularPrecioFinal}
+                                onComparar={manejarComparacion}
+                                estaEnComparacion={ofertasComparar.some((o) => o.id === oferta.id)}
+                              />
+                            </motion.div>
+                          ))}
+                        </Suspense>
+                      </div>
+                    </div>
+                    {/* Indicador de scroll */}
+                    <div className="text-center text-xs text-gray-500 mt-2">
+                      Desliza hacia la izquierda para ver más ofertas →
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!isLoading && ofertasFiltradas.length === 0 &&
+              <div className="text-center py-16">
+                    <div className="w-24 h-24 neumorphic-out flex items-center justify-center mx-auto mb-4">
+                      <Search className="w-12 h-12 text-gray-400" />
+                    </div>
+                    <h3 className="text-lg md:text-xl font-semibold text-gray-600 mb-2">
+                      No hay ofertas que coincidan con tus preferencias
+                    </h3>
+                    <p className="text-gray-500 mb-4 text-sm md:text-base">
+                      Prueba a relajar algunos filtros o cambiar tu configuración.
+                    </p>
+                    <Button variant="ghost" onClick={() => {setShowResults(false);setConfigUsuario(null);}} className="neumorphic-button text-gray-600">
+                      Volver a configurar
+                    </Button>
+                </div>
+              }
+
+              {/* Comparador lado a lado - Solo desktop */}
+              <div className="hidden md:block">
+                <Suspense fallback={<LoadingSpinner />}>
+                  <ComparadorLadoLado
+                    ofertasComparar={ofertasComparar}
+                    onEliminarComparacion={eliminarDeComparacion}
+                    onLimpiarComparacion={limpiarComparacion}
+                    configUsuario={configUsuario}
+                    calcularPrecioFinal={calcularPrecioFinal} />
+                </Suspense>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+        }
+      </AnimatePresence>
+    </div>
+  );
+}

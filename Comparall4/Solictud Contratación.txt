@@ -1,0 +1,81 @@
+{
+  "name": "SolicitudContratacion",
+  "type": "object",
+  "properties": {
+    "nombre_usuario": {
+      "type": "string",
+      "description": "Nombre completo del usuario desde Google"
+    },
+    "email_usuario": {
+      "type": "string",
+      "description": "Email del usuario desde Google"
+    },
+    "telefono": {
+      "type": "string",
+      "description": "N\u00famero de tel\u00e9fono del usuario"
+    },
+    "oferta_operadora": {
+      "type": "string",
+      "description": "Operadora de la oferta elegida"
+    },
+    "oferta_nombre": {
+      "type": "string",
+      "description": "Nombre de la oferta elegida"
+    },
+    "oferta_precio_final": {
+      "type": "number",
+      "description": "Precio final calculado con personalizaciones"
+    },
+    "lineas_adicionales": {
+      "type": "number",
+      "description": "N\u00famero de l\u00edneas adicionales solicitadas",
+      "default": 0
+    },
+    "servicios_extra": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Lista de servicios extra contratados"
+    },
+    "configuracion_busqueda": {
+      "type": "object",
+      "description": "Configuraci\u00f3n original de b\u00fasqueda del usuario"
+    },
+    "estado": {
+      "type": "string",
+      "enum": [
+        "pendiente",
+        "contactado",
+        "completado"
+      ],
+      "default": "pendiente",
+      "description": "Estado de la solicitud"
+    }
+  },
+  "required": [
+    "telefono",
+    "oferta_operadora",
+    "oferta_nombre",
+    "oferta_precio_final"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "write": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

@@ -1,0 +1,552 @@
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Wifi, Smartphone, Tv, Plus, Minus, RefreshCw, Send, Download } from "lucide-react";
+import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { SolicitudContratacion } from "@/entities/SolicitudContratacion";
+import { Oferta } from "@/entities/Oferta";
+import { base44 } from "@/api/base44Client";
+import { toast } from "sonner";
+import html2canvas from "html2canvas";
+
+const COLORES_OPERADORAS = {
+  "O2": "bg-blue-600", "Lowi": "bg-purple-600", "Pepephone": "bg-green-600",
+  "Jazztel": "bg-orange-600", "MasMovil": "bg-indigo-600", "Simyo": "bg-pink-600",
+  "Euskaltel": "bg-red-600", "Movistar": "bg-sky-500", "Digi": "bg-blue-800",
+  "Vodafone": "bg-red-600", "Orange": "bg-orange-500", "Guuk": "bg-teal-500",
+  "Finetwork": "bg-rose-500"
+};
+
+const LOGOS_OPERADORAS = {
+  "Euskaltel": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/1a9ff6e43_euskaltel-la-morea-pamplona.png",
+  "MasMovil": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/65dd6f53b_MSMVILsvg.png",
+  "Jazztel": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/56595564d_ChatGPTImage19dic202512_45_57.png",
+  "Lowi": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/53cb06821_Lowi_2025_Logosvg.png",
+  "Vodafone": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/d1022cbcc_png-clipart-logo-vodafone-brand-ziggo-united-kingdom-logo-vodafone.png",
+  "Pepephone": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/ae6fc1b03_logo-pepephone.png",
+  "O2": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/bdd0e8bc3_ChatGPTImage19dic202512_47_13.png",
+  "Simyo": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/095baa0a0_pngwingcom.png"
+};
+
+const FormularioContacto = ({ oferta, precioFinal, configuracionCompleta, onSuccess }) => {
+  const [telefono, setTelefono] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!nombre.trim()) { toast.error("Por favor, introduce tu nombre"); return; }
+    if (!telefono.trim() || telefono.length < 9) { toast.error("Por favor, introduce un teléfono válido"); return; }
+
+    setEnviando(true);
+    try {
+      await SolicitudContratacion.create({
+        nombre_usuario: nombre,
+        email_usuario: "",
+        telefono: telefono,
+        oferta_operadora: oferta.operadora,
+        oferta_nombre: oferta.nombre_oferta,
+        oferta_precio_final: precioFinal,
+        lineas_adicionales: configuracionCompleta?.lineasAdicionalesSeleccionadas || 0,
+        servicios_extra: configuracionCompleta?.serviciosExtra.map((s) => s.nombre) || [],
+        configuracion_busqueda: { ...(configuracionCompleta?.configUsuario || {}), tipo_contratacion: 'contacto' },
+        estado: "pendiente"
+      });
+
+      await base44.integrations.Core.SendEmail({
+        from_name: "ComparAll4 - Sistema de Solicitudes",
+        to: "comercial@all4movil.com",
+        subject: `🔔 Nueva Solicitud (Contacto): ${oferta.operadora} - ${nombre}`,
+        body: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #e11d48; border-bottom: 3px solid #e11d48; padding-bottom: 10px;">
+              🔔 Nueva Solicitud de Contratación (Contacto)
+            </h2>
+
+            <div style="background-color: #f3f4f6; padding: 15px; margin: 20px 0; border-radius: 5px;">
+              <h3 style="margin-top: 0; color: #374151;">DATOS DEL CLIENTE</h3>
+              <p><strong>Nombre:</strong> ${nombre}</p>
+              <p><strong>Teléfono:</strong> ${telefono}</p>
+            </div>
+
+            <div style="background-color: #dbeafe; padding: 15px; margin: 20px 0; border-radius: 5px;">
+              <h3 style="margin-top: 0; color: #1e40af;">OFERTA</h3>
+              <p><strong>Operadora:</strong> ${oferta.operadora}</p>
+              <p><strong>Oferta:</strong> ${oferta.nombre_oferta}</p>
+              <p><strong>Precio final:</strong> <span style="color: #e11d48; font-size: 18px; font-weight: bold;">${precioFinal.toFixed(2)}€/mes</span></p>
+              ${configuracionCompleta?.lineasAdicionalesSeleccionadas > 0 ? `<p><strong>Líneas extra:</strong> +${configuracionCompleta.lineasAdicionalesSeleccionadas} línea(s)</p>` : ''}
+            </div>
+
+            ${configuracionCompleta?.configUsuario ? `
+            <div style="background-color: #e9d5ff; padding: 15px; margin: 20px 0; border-radius: 5px;">
+              <h3 style="margin-top: 0; color: #6b21a8;">CONFIGURACIÓN DE BÚSQUEDA</h3>
+              <p><strong>Tipo:</strong> ${configuracionCompleta.configUsuario.tipo === 'fibra_movil' ? 'Fibra + Móvil' : configuracionCompleta.configUsuario.tipo === 'fibra_movil_tv' ? 'Fibra + Móvil + TV' : configuracionCompleta.configUsuario.tipo === 'fibra' ? 'Solo Fibra' : 'Solo Móvil'}</p>
+              ${configuracionCompleta.configUsuario.usoWifi ? `<p><strong>Uso WiFi:</strong> ${configuracionCompleta.configUsuario.usoWifi === 'intenso' ? 'Básico (300-600Mb)' : 'Intenso (1Gb)'}</p>` : ''}
+              ${configuracionCompleta.configUsuario.usoGigas ? `<p><strong>Uso datos móviles:</strong> ${configuracionCompleta.configUsuario.usoGigas === 'basico' ? 'Básico (25-60GB)' : 'Intenso (+100GB)'}</p>` : ''}
+              ${configuracionCompleta.configUsuario.lineasMoviles ? `<p><strong>Líneas móviles:</strong> ${configuracionCompleta.configUsuario.lineasMoviles}</p>` : ''}
+              ${configuracionCompleta.configUsuario.lineaFija !== null ? `<p><strong>Línea fija:</strong> ${configuracionCompleta.configUsuario.lineaFija ? 'Sí' : 'No'}</p>` : ''}
+            </div>
+            ` : ''}
+          </div>
+        `
+      });
+
+      toast.success("¡Solicitud enviada! Te contactaremos pronto.");
+      onSuccess?.();
+      setTelefono("");
+      setNombre("");
+    } catch (error) {
+      console.error("Error al enviar solicitud:", error);
+      toast.error("Error al enviar la solicitud. Inténtalo de nuevo.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div>
+        <Label htmlFor="nombre-contacto">Nombre completo *</Label>
+        <Input id="nombre-contacto" type="text" placeholder="Juan Pérez" value={nombre} onChange={(e) => setNombre(e.target.value)} required className="neumorphic-in border-none h-9" />
+      </div>
+      <div>
+        <Label htmlFor="telefono-contacto">Teléfono de contacto *</Label>
+        <Input id="telefono-contacto" type="tel" placeholder="612345678" value={telefono} onChange={(e) => setTelefono(e.target.value)} required className="neumorphic-in border-none h-9" />
+      </div>
+      <Button type="submit" className="w-full neumorphic-button !bg-rose-500 text-white h-9" disabled={enviando}>
+        {enviando ? "Enviando..." : "Enviar solicitud"}
+        <Send className="w-4 h-4 ml-2" />
+      </Button>
+    </form>
+  );
+};
+
+const FormularioCompleto = ({ oferta, precioFinal, configuracionCompleta, onSuccess }) => {
+  const [formData, setFormData] = useState({ nombreCompleto: "", dni: "", email: "", telefono: "", direccion: "", lineaFija: "", numerosMoviles: [""], numeroCuenta: "" });
+  const [enviando, setEnviando] = useState(false);
+  const lineasNecesarias = (oferta.lineas_moviles_base || 1) + (configuracionCompleta?.lineasAdicionalesSeleccionadas || 0);
+
+  const handleInputChange = (e) => setFormData(prev => ({ ...prev, [e.target.id]: e.target.value }));
+  const agregarNumeroMovil = () => setFormData(prev => ({ ...prev, numerosMoviles: [...prev.numerosMoviles, ""] }));
+  const actualizarNumeroMovil = (index, valor) => setFormData(prev => ({ ...prev, numerosMoviles: prev.numerosMoviles.map((num, i) => i === index ? valor : num) }));
+  const eliminarNumeroMovil = (index) => { if (formData.numerosMoviles.length > 1) setFormData(prev => ({ ...prev, numerosMoviles: prev.numerosMoviles.filter((_, i) => i !== index) })); };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!formData.nombreCompleto || !formData.dni || !formData.email || !formData.telefono || !formData.direccion || !formData.numeroCuenta) { toast.error("Por favor, completa todos los campos obligatorios"); return; }
+    const numerosValidos = formData.numerosMoviles.filter(n => n && n.length >= 9);
+    if (numerosValidos.length < lineasNecesarias) { toast.error(`Debes introducir ${lineasNecesarias} número(s) móvil(es) válido(s)`); return; }
+    if (oferta.incluye_linea_fija && !formData.lineaFija) { toast.error("Por favor, introduce el número de línea fija"); return; }
+
+    setEnviando(true);
+    try {
+      await SolicitudContratacion.create({
+        nombre_usuario: formData.nombreCompleto, email_usuario: formData.email, telefono: formData.telefono,
+        oferta_operadora: oferta.operadora, oferta_nombre: oferta.nombre_oferta, oferta_precio_final: precioFinal,
+        lineas_adicionales: configuracionCompleta?.lineasAdicionalesSeleccionadas || 0,
+        servicios_extra: configuracionCompleta?.serviciosExtra.map((s) => s.nombre) || [],
+        configuracion_busqueda: { ...(configuracionCompleta?.configUsuario || {}), tipo_contratacion: 'tramitar', datos_completos: formData },
+        estado: "pendiente"
+      });
+
+      await base44.integrations.Core.SendEmail({
+        from_name: "ComparAll4 - Sistema de Solicitudes",
+        to: "comercial@all4movil.com",
+        subject: `🔔 Nueva Solicitud (Tramitación): ${oferta.operadora} - ${formData.nombreCompleto}`,
+        body: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #e11d48; border-bottom: 3px solid #e11d48; padding-bottom: 10px;">
+              🔔 Nueva Solicitud de Contratación (Tramitación)
+            </h2>
+
+            <div style="background-color: #f3f4f6; padding: 15px; margin: 20px 0; border-radius: 5px;">
+              <h3 style="margin-top: 0; color: #374151;">DATOS DEL CLIENTE</h3>
+              <p><strong>Nombre:</strong> ${formData.nombreCompleto}</p>
+              <p><strong>Email:</strong> <a href="mailto:${formData.email}">${formData.email}</a></p>
+              <p><strong>Teléfono:</strong> ${formData.telefono}</p>
+              <p><strong>DNI:</strong> ${formData.dni}</p>
+              <p><strong>Dirección:</strong> ${formData.direccion}</p>
+              ${formData.lineaFija ? `<p><strong>Línea fija:</strong> ${formData.lineaFija}</p>` : ''}
+              <p><strong>IBAN:</strong> ${formData.numeroCuenta}</p>
+              <p><strong>Números móviles:</strong> ${formData.numerosMoviles.filter(n => n).join(', ')}</p>
+            </div>
+
+            <div style="background-color: #dbeafe; padding: 15px; margin: 20px 0; border-radius: 5px;">
+              <h3 style="margin-top: 0; color: #1e40af;">OFERTA</h3>
+              <p><strong>Operadora:</strong> ${oferta.operadora}</p>
+              <p><strong>Oferta:</strong> ${oferta.nombre_oferta}</p>
+              <p><strong>Precio final:</strong> <span style="color: #e11d48; font-size: 18px; font-weight: bold;">${precioFinal.toFixed(2)}€/mes</span></p>
+              ${configuracionCompleta?.lineasAdicionalesSeleccionadas > 0 ? `<p><strong>Líneas extra:</strong> +${configuracionCompleta.lineasAdicionalesSeleccionadas} línea(s)</p>` : ''}
+            </div>
+
+            ${configuracionCompleta?.configUsuario ? `
+            <div style="background-color: #e9d5ff; padding: 15px; margin: 20px 0; border-radius: 5px;">
+              <h3 style="margin-top: 0; color: #6b21a8;">CONFIGURACIÓN DE BÚSQUEDA</h3>
+              <p><strong>Tipo:</strong> ${configuracionCompleta.configUsuario.tipo === 'fibra_movil' ? 'Fibra + Móvil' : configuracionCompleta.configUsuario.tipo === 'fibra_movil_tv' ? 'Fibra + Móvil + TV' : configuracionCompleta.configUsuario.tipo === 'fibra' ? 'Solo Fibra' : 'Solo Móvil'}</p>
+              ${configuracionCompleta.configUsuario.usoWifi ? `<p><strong>Uso WiFi:</strong> ${configuracionCompleta.configUsuario.usoWifi === 'intenso' ? 'Intenso (1Gb)' : 'Básico (300-600Mb)'}</p>` : ''}
+              ${configuracionCompleta.configUsuario.usoGigas ? `<p><strong>Uso datos móviles:</strong> ${configuracionCompleta.configUsuario.usoGigas === 'basico' ? 'Básico (25-60GB)' : 'Intenso (+100GB)'}</p>` : ''}
+              ${configuracionCompleta.configUsuario.lineasMoviles ? `<p><strong>Líneas móviles:</strong> ${configuracionCompleta.configUsuario.lineasMoviles}</p>` : ''}
+              ${configuracionCompleta.configUsuario.lineaFija !== null ? `<p><strong>Línea fija:</strong> ${configuracionCompleta.configUsuario.lineaFija ? 'Sí' : 'No'}</p>` : ''}
+            </div>
+            ` : ''}
+          </div>
+        `
+      });
+
+      toast.success("¡Solicitud recibida! Te contactaremos para finalizar la contratación.");
+      onSuccess?.();
+      setFormData({ nombreCompleto: "", dni: "", email: "", telefono: "", direccion: "", lineaFija: "", numerosMoviles: [""], numeroCuenta: "" });
+    } catch (error) {
+      console.error("Error al enviar solicitud:", error);
+      toast.error("Error al enviar la solicitud.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4 text-sm">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
+        <div><Label htmlFor="nombreCompleto">Nombre completo *</Label><Input id="nombreCompleto" placeholder="Juan García" value={formData.nombreCompleto} onChange={handleInputChange} className="neumorphic-in border-none h-8 text-sm" required /></div>
+        <div><Label htmlFor="dni">DNI *</Label><Input id="dni" placeholder="12345678A" value={formData.dni} onChange={handleInputChange} className="neumorphic-in border-none h-8 text-sm" required /></div>
+        <div><Label htmlFor="email">Email *</Label><Input id="email" type="email" placeholder="email@ejemplo.com" value={formData.email} onChange={handleInputChange} className="neumorphic-in border-none h-8 text-sm" required /></div>
+        <div><Label htmlFor="telefono">Teléfono *</Label><Input id="telefono" type="tel" placeholder="600123456" value={formData.telefono} onChange={handleInputChange} className="neumorphic-in border-none h-8 text-sm" required /></div>
+        <div className="md:col-span-2"><Label htmlFor="direccion">Dirección *</Label><Input id="direccion" placeholder="Calle, nº, CP, ciudad" value={formData.direccion} onChange={handleInputChange} className="neumorphic-in border-none h-8 text-sm" required /></div>
+        {oferta.incluye_linea_fija && <div><Label htmlFor="lineaFija">Línea fija *</Label><Input id="lineaFija" type="tel" placeholder="911234567" value={formData.lineaFija} onChange={handleInputChange} className="neumorphic-in border-none h-8 text-sm" required /></div>}
+        <div className={oferta.incluye_linea_fija ? "" : "md:col-span-2"}><Label htmlFor="numeroCuenta">IBAN *</Label><Input id="numeroCuenta" placeholder="ES12..." value={formData.numeroCuenta} onChange={handleInputChange} className="neumorphic-in border-none h-8 text-sm" required /></div>
+        <div className="md:col-span-2">
+          <Label>Móviles ({lineasNecesarias} línea{lineasNecesarias > 1 ? 's' : ''}) *</Label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {formData.numerosMoviles.map((numero, index) => (
+              <div key={index} className="flex gap-1">
+                <Input type="tel" placeholder={`Móvil ${index + 1}`} value={numero} onChange={(e) => actualizarNumeroMovil(index, e.target.value)} className="neumorphic-in border-none flex-1 h-8 text-sm" required={index < lineasNecesarias} />
+                {formData.numerosMoviles.length > lineasNecesarias && <Button variant="outline" size="icon" onClick={() => eliminarNumeroMovil(index)} className="neumorphic-button h-8 w-8"><Minus className="w-3 h-3" /></Button>}
+              </div>
+            ))}
+          </div>
+          {formData.numerosMoviles.length < (oferta.max_lineas_adicionales + (oferta.lineas_moviles_base || 1)) && <Button variant="outline" size="sm" onClick={agregarNumeroMovil} className="neumorphic-button w-full mt-1 h-7 text-xs"><Plus className="w-3 h-3 mr-1" />Añadir móvil</Button>}
+        </div>
+        <div className="md:col-span-2 bg-blue-50 border border-blue-200 rounded-lg p-2"><p className="text-[10px] text-blue-700">ℹ️ Se solicitará foto del DNI por ambas caras.</p></div>
+      </div>
+      <div className="flex gap-2 pt-3 border-t">
+        <Button type="button" variant="outline" className="flex-1 neumorphic-button h-9 text-xs" onClick={() => configuracionCompleta.setTipoContratacion(null)}>Atrás</Button>
+        <Button type="submit" className="flex-1 neumorphic-button !bg-rose-500 text-white h-9 text-xs" disabled={enviando}>{enviando ? "Enviando..." : "Enviar solicitud"}<Send className="w-4 h-4 ml-2" /></Button>
+      </div>
+    </form>
+  );
+};
+
+export default function DetalleOfertaDialog({ oferta, configUsuario }) {
+  const [ofertaActual, setOfertaActual] = useState(oferta);
+  const [ofertasSimilares, setOfertasSimilares] = useState([]);
+  const [lineasAdicionales, setLineasAdicionales] = useState(0);
+  const [serviciosExtra, setServiciosExtra] = useState([]);
+  const [precioTotal, setPrecioTotal] = useState(oferta.precio_base);
+  const [showContratarDialog, setShowContratarDialog] = useState(false);
+  const [tipoContratacion, setTipoContratacion] = useState(null);
+  const [descargando, setDescargando] = useState(false);
+  const resumenRef = useRef(null);
+
+  const descargarResumen = async () => {
+    if (!resumenRef.current) return;
+    setDescargando(true);
+    try {
+      const canvas = await html2canvas(resumenRef.current, { 
+        backgroundColor: '#f0f2f5', 
+        scale: 2,
+        useCORS: true,
+        allowTaint: true
+      });
+      const link = document.createElement('a');
+      link.download = `oferta-${ofertaActual.operadora}-${ofertaActual.nombre_oferta.replace(/\s+/g, '-')}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      toast.success("Resumen descargado");
+    } catch (error) {
+      console.error("Error al descargar:", error);
+      toast.error("Error al descargar el resumen");
+    } finally {
+      setDescargando(false);
+    }
+  };
+
+  useEffect(() => { setOfertaActual(oferta); }, [oferta]);
+
+  useEffect(() => {
+    if (ofertaActual) {
+      Oferta.list().then(todasOfertas => {
+        const ofertas = todasOfertas.filter(o => 
+          o.operadora === ofertaActual.operadora && 
+          o.id !== ofertaActual.id && 
+          o.tipo === ofertaActual.tipo
+        );
+        
+        // Selección inteligente: fibra más potente, más GB, mejor precio/calidad
+        const seleccionadas = [];
+        
+        // 1. Opción con fibra más potente (si es oferta con fibra)
+        if (ofertaActual.velocidad_fibra) {
+          const fibraMasPotente = ofertas
+            .filter(o => o.velocidad_fibra)
+            .sort((a, b) => {
+              const getVelocidad = (vel) => {
+                if (!vel) return 0;
+                if (vel.includes('1Gb') || vel.includes('1000')) return 1000;
+                const match = vel.match(/(\d+)/);
+                return match ? parseInt(match[1]) : 0;
+              };
+              return getVelocidad(b.velocidad_fibra) - getVelocidad(a.velocidad_fibra);
+            })[0];
+          if (fibraMasPotente && fibraMasPotente.id !== ofertaActual.id) seleccionadas.push(fibraMasPotente);
+        }
+        
+        // 2. Opción con más GB móviles (si es oferta con móvil)
+        if (ofertaActual.gb_linea_principal) {
+          const masGB = ofertas
+            .filter(o => o.gb_linea_principal && !seleccionadas.some(s => s.id === o.id))
+            .sort((a, b) => (b.gb_linea_principal || 0) - (a.gb_linea_principal || 0))[0];
+          if (masGB) seleccionadas.push(masGB);
+        }
+        
+        // 3. Mejor relación calidad-precio (precio similar o menor, mejores prestaciones)
+        const precioActualBase = ofertaActual.promocion_precio_base || ofertaActual.precio_base;
+        const mejorCalidadPrecio = ofertas
+          .filter(o => !seleccionadas.some(s => s.id === o.id))
+          .filter(o => {
+            const precioO = o.promocion_precio_base || o.precio_base;
+            return precioO <= precioActualBase * 1.1; // Hasta 10% más caro
+          })
+          .sort((a, b) => {
+            // Calcular "score" de calidad
+            const scoreA = (a.gb_linea_principal || 0) + (a.velocidad_fibra?.includes('1Gb') ? 500 : 0);
+            const scoreB = (b.gb_linea_principal || 0) + (b.velocidad_fibra?.includes('1Gb') ? 500 : 0);
+            return scoreB - scoreA;
+          })[0];
+        if (mejorCalidadPrecio) seleccionadas.push(mejorCalidadPrecio);
+        
+        setOfertasSimilares(seleccionadas.slice(0, 3));
+      }).catch(() => setOfertasSimilares([]));
+    }
+  }, [ofertaActual]);
+
+  const opcionesStreamingFiltradas = useMemo(() => ofertaActual.opciones_streaming?.filter(o => !(ofertaActual.operadora === 'Pepephone' && o.nombre === 'Pepe TV')) || [], [ofertaActual]);
+  const opcionesTvFiltradas = useMemo(() => ofertaActual.opciones_tv?.filter(o => !(ofertaActual.operadora === 'Pepephone' && o.nombre === 'Pepe TV')) || [], [ofertaActual]);
+
+  useEffect(() => {
+    let initialLineas = 0;
+    if (configUsuario?.lineasMoviles) {
+      const lineasBase = ofertaActual.lineas_moviles_base || 1;
+      initialLineas = Math.min(Math.max(0, Math.min(configUsuario.lineasMoviles, 5) - lineasBase), ofertaActual.max_lineas_adicionales || 0);
+    }
+    setLineasAdicionales(initialLineas);
+
+    let initialExtras = [];
+    if (configUsuario?.plataformas?.length > 0) {
+      configUsuario.plataformas.forEach(p => {
+        const opt = opcionesStreamingFiltradas.find(o => o.nombre.toLowerCase().includes(p.toLowerCase()) || p.toLowerCase().includes(o.nombre.toLowerCase()));
+        if (opt && !initialExtras.some(e => e.nombre === opt.nombre)) initialExtras.push(opt);
+      });
+    }
+    if (configUsuario?.tipo === 'fibra_movil_tv' && opcionesTvFiltradas.length > 0) {
+      const cheapestTv = opcionesTvFiltradas.reduce((min, p) => p.precio < min.precio ? p : min, opcionesTvFiltradas[0]);
+      if (!initialExtras.some(e => e.nombre === cheapestTv.nombre)) initialExtras.push(cheapestTv);
+    }
+    setServiciosExtra(initialExtras);
+
+    let precio = ofertaActual.promocion_precio_base || ofertaActual.precio_base;
+    if (initialLineas > 0 && ofertaActual.precio_linea_adicional) precio += initialLineas * ofertaActual.precio_linea_adicional;
+    initialExtras.forEach(s => precio += s.precio);
+    setPrecioTotal(precio);
+  }, [ofertaActual, configUsuario, opcionesStreamingFiltradas, opcionesTvFiltradas]);
+
+  useEffect(() => {
+    let precio = ofertaActual.promocion_precio_base || ofertaActual.precio_base;
+    if (lineasAdicionales > 0 && ofertaActual.precio_linea_adicional) precio += lineasAdicionales * ofertaActual.precio_linea_adicional;
+    serviciosExtra.forEach(s => precio += s.precio);
+    setPrecioTotal(precio);
+  }, [lineasAdicionales, serviciosExtra, ofertaActual]);
+
+  const handleLineaAdicional = (inc) => {
+    const max = ofertaActual.max_lineas_adicionales || 0;
+    setLineasAdicionales(prev => Math.max(0, Math.min(prev + inc, max)));
+  };
+
+  const toggleServicioExtra = (servicio, esTv) => {
+    setServiciosExtra(prev => {
+      const isSelected = prev.some(s => s.nombre === servicio.nombre);
+      if (isSelected) return prev.filter(s => s.nombre !== servicio.nombre);
+      if (esTv && ofertaActual.opciones_tv_complementarias === false) {
+        return [...prev.filter(s => !opcionesTvFiltradas.some(tv => tv.nombre === s.nombre)), servicio];
+      }
+      if (!esTv && ofertaActual.opciones_streaming_complementarias === false) {
+        return [...prev.filter(s => !opcionesStreamingFiltradas.some(st => st.nombre === s.nombre)), servicio];
+      }
+      return [...prev, servicio];
+    });
+  };
+
+  const serviciosExtraParaMostrar = serviciosExtra.filter(s => !(ofertaActual.operadora === 'Pepephone' && s.nombre === 'Pepe TV'));
+  const tieneOpcionesConfigurables = ofertaActual.max_lineas_adicionales > 0 || opcionesStreamingFiltradas.length > 0 || opcionesTvFiltradas.length > 0;
+  const configuracionCompletaParaFormulario = { configUsuario, lineasAdicionalesSeleccionadas: lineasAdicionales, serviciosExtra, setTipoContratacion };
+
+  return (
+    <div className="max-h-[85vh] overflow-y-auto p-1">
+      <div className="flex items-start gap-3 mb-4">
+        {LOGOS_OPERADORAS[ofertaActual.operadora] ? (
+          <div className="h-14 min-w-[56px] max-w-[100px] rounded-lg flex items-center justify-center bg-white shadow-lg flex-shrink-0 p-2">
+            <img src={LOGOS_OPERADORAS[ofertaActual.operadora]} alt={ofertaActual.operadora} className="max-h-full max-w-full object-scale-down" />
+          </div>
+        ) : (
+          <div className={`w-14 h-14 ${COLORES_OPERADORAS[ofertaActual.operadora]} rounded-lg flex items-center justify-center text-white font-bold text-lg shadow-lg flex-shrink-0`}>
+            {ofertaActual.operadora.charAt(0)}
+          </div>
+        )}
+        <div>
+          <h2 className="text-lg font-bold">{ofertaActual.operadora}</h2>
+          <p className="text-sm text-gray-700">{ofertaActual.nombre_oferta}</p>
+          {ofertaActual.promocion_precio_base && <Badge className="bg-red-100 text-red-800 mt-1 text-xs">Promo {ofertaActual.promocion_duracion}m</Badge>}
+        </div>
+      </div>
+
+      {ofertasSimilares.length > 0 && (
+        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <div className="flex items-center gap-2 mb-2"><RefreshCw className="w-3 h-3 text-blue-600" /><h4 className="font-semibold text-xs text-blue-900">Otras opciones de {ofertaActual.operadora}</h4></div>
+          <div className="space-y-1.5">
+            {ofertasSimilares.map(o => {
+              // Calcular precio con la configuración actual del usuario
+              let precioConConfig = o.promocion_precio_base || o.precio_base;
+              if (lineasAdicionales > 0 && o.precio_linea_adicional) {
+                precioConConfig += lineasAdicionales * o.precio_linea_adicional;
+              }
+              serviciosExtra.forEach(s => {
+                // Añadir coste de servicios extra si la nueva oferta también los soporta
+                if (s.nombre.includes('TV') && o.opciones_tv?.some(tv => tv.nombre === s.nombre)) {
+                  precioConConfig += s.precio;
+                } else if (!s.nombre.includes('TV') && o.opciones_streaming?.some(st => st.nombre === s.nombre)) {
+                  precioConConfig += s.precio;
+                }
+              });
+              
+              return (
+                <Button key={o.id} variant="outline" className="w-full justify-between text-left h-auto py-1.5 text-xs neumorphic-button" onClick={() => { setOfertaActual(o); }}>
+                  <div><div className="font-medium text-xs">{o.nombre_oferta}</div><div className="text-gray-600 text-[10px]">{o.velocidad_fibra && `${o.velocidad_fibra} • `}{o.gb_linea_principal && `${o.gb_linea_principal === 999 ? 'GB Ilimitados' : `${o.gb_linea_principal}GB`}`}</div></div>
+                  <div className="text-right">
+                    <div className="font-bold text-rose-500 text-xs">{precioConConfig.toFixed(2)}€</div>
+                    {o.promocion_precio_base && <div className="text-[10px] text-gray-500 line-through">{(o.precio_base + (lineasAdicionales > 0 && o.precio_linea_adicional ? lineasAdicionales * o.precio_linea_adicional : 0)).toFixed(2)}€</div>}
+                  </div>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+        <div className="space-y-3">
+          <h3 className="font-semibold text-sm">Personaliza tu oferta</h3>
+          {ofertaActual.tipo.includes('movil') && ofertaActual.max_lineas_adicionales > 0 && (
+            <div>
+              <label className="font-medium text-xs">Líneas móviles adicionales</label>
+              <p className="text-[10px] text-gray-500 mb-1">{ofertaActual.precio_linea_adicional}€/mes ({ofertaActual.gb_linea_adicional === 999 ? "Ilim." : `${ofertaActual.gb_linea_adicional}GB`})</p>
+              <div className="flex items-center gap-3">
+                <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => handleLineaAdicional(-1)} disabled={lineasAdicionales === 0}><Minus className="h-3 w-3" /></Button>
+                <span className="font-bold text-base w-8 text-center">{lineasAdicionales}</span>
+                <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => handleLineaAdicional(1)} disabled={lineasAdicionales >= ofertaActual.max_lineas_adicionales}><Plus className="h-3 w-3" /></Button>
+              </div>
+            </div>
+          )}
+          {opcionesTvFiltradas.length > 0 && (
+            <div>
+              <label className="font-medium text-xs">Opciones de TV</label>
+              <div className="space-y-1.5 mt-1.5">{opcionesTvFiltradas.map(o => <Button key={o.nombre} variant={serviciosExtra.some(s => s.nombre === o.nombre) ? "secondary" : "outline"} onClick={() => toggleServicioExtra(o, true)} className="w-full justify-between text-[10px] h-7"><span>{o.nombre}</span><span>+ {o.precio}€</span></Button>)}</div>
+            </div>
+          )}
+          {opcionesStreamingFiltradas.length > 0 && (
+            <div>
+              <label className="font-medium text-xs">Streaming adicional</label>
+              <div className="space-y-1.5 mt-1.5">{opcionesStreamingFiltradas.map(o => <Button key={o.nombre} variant={serviciosExtra.some(s => s.nombre === o.nombre) ? "secondary" : "outline"} onClick={() => toggleServicioExtra(o, false)} className="w-full justify-between text-[10px] h-7"><span>{o.nombre}</span><span>+ {o.precio}€</span></Button>)}</div>
+            </div>
+          )}
+          {!tieneOpcionesConfigurables && <p className="text-xs text-gray-500 bg-gray-50 p-2 rounded-lg">Sin opciones adicionales.</p>}
+        </div>
+
+        <div className="space-y-2">
+          <div ref={resumenRef} className="bg-gray-50 rounded-lg p-4 space-y-2">
+            <div className="flex items-center gap-3 pb-2 border-b border-gray-200">
+              {LOGOS_OPERADORAS[ofertaActual.operadora] ? (
+                <div className="h-10 min-w-[40px] max-w-[80px] rounded-lg flex items-center justify-center bg-white p-1.5 shadow-sm">
+                  <img src={LOGOS_OPERADORAS[ofertaActual.operadora]} alt={ofertaActual.operadora} className="max-h-full max-w-full object-scale-down" crossOrigin="anonymous" />
+                </div>
+              ) : (
+                <div className={`w-10 h-10 ${COLORES_OPERADORAS[ofertaActual.operadora]} rounded-lg flex items-center justify-center text-white font-bold text-lg flex-shrink-0`}>{ofertaActual.operadora.charAt(0)}</div>
+              )}
+              <div><p className="font-bold text-base">{ofertaActual.operadora}</p><p className="text-xs text-gray-600">{ofertaActual.nombre_oferta}</p></div>
+            </div>
+            <h3 className="font-semibold text-sm pt-2">Tu configuración</h3>
+            {ofertaActual.velocidad_fibra && <div className="flex items-center gap-1.5 text-xs"><Wifi className="w-3 h-3 text-green-500" /><span>Fibra {ofertaActual.velocidad_fibra}</span></div>}
+            {ofertaActual.gb_linea_principal && (
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold"><Smartphone className="w-3 h-3 text-blue-500" /><span>{(ofertaActual.lineas_moviles_base || 1) + lineasAdicionales} línea{((ofertaActual.lineas_moviles_base || 1) + lineasAdicionales) > 1 ? 's' : ''}</span></div>
+                <div className="ml-4 mt-0.5 space-y-0.5">
+                  <div className="text-[10px] text-gray-600">• {ofertaActual.lineas_moviles_base || 1} incluida ({ofertaActual.gb_linea_principal === 999 ? 'Ilim.' : `${ofertaActual.gb_linea_principal}GB`})</div>
+                  {lineasAdicionales > 0 && <div className="text-[10px] text-gray-600">• {lineasAdicionales} adicional ({ofertaActual.gb_linea_adicional === 999 ? 'Ilim.' : `${ofertaActual.gb_linea_adicional}GB`})</div>}
+                </div>
+              </div>
+            )}
+            {ofertaActual.incluye_tv && <div className="flex items-center gap-1.5 text-xs"><Tv className="w-3 h-3 text-cyan-500" /><span className="font-medium">TV incluida</span></div>}
+            {ofertaActual.plataformas_incluidas_base?.filter(p => !(ofertaActual.operadora === 'Pepephone' && p === 'Pepe TV')).map(p => <div key={p} className="flex items-center gap-1.5 text-xs"><Tv className="w-3 h-3 text-purple-500" /><span>{p} incluido</span></div>)}
+            {serviciosExtraParaMostrar.map(s => <div key={s.nombre} className="flex items-center gap-1.5 text-xs"><Tv className="w-3 h-3 text-orange-500" /><span>{s.nombre}</span></div>)}
+            <Separator />
+            <div className="text-center pt-2">
+              <p className="text-xs text-gray-600">Precio total mensual</p>
+              <p className="text-3xl font-bold text-rose-500">{precioTotal.toFixed(2)}€</p>
+            </div>
+            {configUsuario?.precioActual && precioTotal < configUsuario.precioActual && (
+              <div className="mt-2 bg-green-50 border border-green-200 rounded-lg p-2 text-center">
+                <p className="text-xs text-green-700 font-semibold">
+                  💰 Ahorras {(configUsuario.precioActual - precioTotal).toFixed(2)}€/mes
+                </p>
+                <p className="text-xs text-green-600">
+                  {((configUsuario.precioActual - precioTotal) * 12).toFixed(0)}€ al año
+                </p>
+              </div>
+            )}
+            <p className="text-[9px] text-gray-400 text-center pt-2">Oferta preparada por ComparAll4</p>
+          </div>
+
+          <Dialog open={showContratarDialog} onOpenChange={(open) => { setShowContratarDialog(open); if (!open) setTipoContratacion(null); }}>
+            <DialogTrigger asChild><Button className="w-full neumorphic-button !bg-rose-500 text-white">Contratar ahora</Button></DialogTrigger>
+            <DialogContent className="sm:max-w-[800px] max-h-[95vh] overflow-y-auto neumorphic-out border-none">
+              <DialogHeader><DialogTitle>{!tipoContratacion ? 'Elige cómo contratar' : tipoContratacion === 'contacto' ? 'Te contactamos' : 'Tramita el contrato'}</DialogTitle></DialogHeader>
+              {!tipoContratacion ? (
+                <div className="space-y-3 py-2">
+                  <div className="text-center mb-3"><p className="font-semibold">{ofertaActual.operadora} - {ofertaActual.nombre_oferta}</p><p className="text-2xl font-bold text-rose-500">{precioTotal.toFixed(2)}€/mes</p></div>
+                  <Button variant="outline" className="w-full h-auto py-4 neumorphic-button flex flex-col items-start gap-1" onClick={() => setTipoContratacion('contacto')}><span className="font-semibold">📞 Te contactamos nosotros</span><span className="text-xs text-gray-600">Solo necesitamos tu teléfono.</span></Button>
+                  <Button variant="outline" className="w-full h-auto py-4 neumorphic-button flex flex-col items-start gap-1" onClick={() => setTipoContratacion('tramitar')}><span className="font-semibold">✍️ Tramita el contrato tú mismo</span><span className="text-xs text-gray-600">Completa tus datos ahora.</span></Button>
+                </div>
+              ) : tipoContratacion === 'contacto' ? (
+                <FormularioContacto oferta={ofertaActual} precioFinal={precioTotal} configuracionCompleta={configuracionCompletaParaFormulario} onSuccess={() => setShowContratarDialog(false)} />
+              ) : (
+                <FormularioCompleto oferta={ofertaActual} precioFinal={precioTotal} configuracionCompleta={configuracionCompletaParaFormulario} onSuccess={() => setShowContratarDialog(false)} />
+              )}
+            </DialogContent>
+          </Dialog>
+
+          <Button variant="outline" className="w-full neumorphic-button text-gray-700 flex items-center gap-2" onClick={descargarResumen} disabled={descargando}>
+            <Download className="w-4 h-4" />
+            {descargando ? "Descargando..." : "Descargar resumen"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

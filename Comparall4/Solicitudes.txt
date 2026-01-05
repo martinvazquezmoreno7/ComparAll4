@@ -1,0 +1,164 @@
+
+import React, { useState, useEffect } from "react";
+import { SolicitudContratacion } from "@/entities/SolicitudContratacion";
+import { User } from "@/entities/User";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Phone, Mail, User as UserIcon, Calendar, Euro, Settings, Lock } from "lucide-react";
+import { format } from "date-fns";
+
+export default function Solicitudes() {
+  const [solicitudes, setSolicitudes] = useState([]);
+  const [filtroEstado, setFiltroEstado] = useState("todos");
+  const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState(null);
+  const [hasAccess, setHasAccess] = useState(false);
+
+  useEffect(() => {
+    const verificarAcceso = async () => {
+      try {
+        const currentUser = await User.me();
+        setUser(currentUser);
+        
+        // Permitir acceso a martinvazquezmoreno7@gmail.com y comercial@all4movil.com
+        if (currentUser.email === 'martinvazquezmoreno7@gmail.com' || 
+            currentUser.email === 'comercial@all4movil.com') { // Corrected email domain from .agro to .com
+          setHasAccess(true);
+          // Cargar solicitudes directamente aquí
+          try {
+            const datos = await SolicitudContratacion.list('-created_date');
+            setSolicitudes(datos);
+          } catch (error) {
+            console.error("Error cargando solicitudes:", error);
+          }
+        } else {
+          setHasAccess(false);
+        }
+        setIsLoading(false);
+      } catch (error) {
+        console.error("Error verificando acceso:", error);
+        setHasAccess(false);
+        setIsLoading(false);
+      }
+    };
+
+    verificarAcceso();
+  }, []);
+
+  const cargarSolicitudes = async () => {
+    setIsLoading(true);
+    try {
+      const datos = await SolicitudContratacion.list('-created_date');
+      setSolicitudes(datos);
+    } catch (error) {
+      console.error("Error cargando solicitudes:", error);
+    }
+    setIsLoading(false);
+  };
+
+  const cambiarEstado = async (solicitudId, nuevoEstado) => {
+    try {
+      await SolicitudContratacion.update(solicitudId, { estado: nuevoEstado });
+      cargarSolicitudes(); // Recargar para mostrar el cambio
+    } catch (error) {
+      console.error("Error actualizando estado:", error);
+    }
+  };
+
+  // Si no tiene acceso, mostrar página de acceso denegado
+  if (!hasAccess && !isLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 flex items-center justify-center">
+        <Card className="max-w-md mx-auto shadow-lg">
+          <CardContent className="text-center py-16">
+            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-8 h-8 text-red-600" />
+            </div>
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">Acceso Restringido</h2>
+            <p className="text-gray-600 mb-4">
+              No tienes permisos para acceder a esta página.
+            </p>
+            {user && (
+              <p className="text-sm text-gray-500">
+                Sesión actual: {user.email}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const solicitudesFiltradas = solicitudes.filter(solicitud => 
+    filtroEstado === "todos" || solicitud.estado === filtroEstado
+  );
+
+  const getEstadoBadge = (estado) => {
+    const estilos = {
+      pendiente: "bg-yellow-100 text-yellow-800",
+      contactado: "bg-blue-100 text-blue-800", 
+      completado: "bg-green-100 text-green-800"
+    };
+    return estilos[estado] || estilos.pendiente;
+  };
+
+  const getEstadisticas = () => {
+    return {
+      total: solicitudes.length,
+      pendientes: solicitudes.filter(s => s.estado === "pendiente").length,
+      contactados: solicitudes.filter(s => s.estado === "contactado").length,
+      completados: solicitudes.filter(s => s.estado === "completado").length
+    };
+  };
+
+  const stats = getEstadisticas();
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Header */}
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold text-gray-900 mb-4">
+            Solicitudes de Contratación
+          </h1>
+          <p className="text-xl text-gray-600">
+            Gestiona las solicitudes de los usuarios
+          </p>
+        </div>
+
+        {/* Estadísticas */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <Card className="text-center p-4">
+            <CardTitle className="text-2xl font-bold text-gray-900">{stats.total}</CardTitle>
+            <p className="text-gray-600">Total</p>
+          </Card>
+          <Card className="text-center p-4">
+            <CardTitle className="text-2xl font-bold text-yellow-600">{stats.pendientes}</CardTitle>
+            <p className="text-gray-600">Pendientes</p>
+          </Card>
+          <Card className="text-center p-4">
+            <CardTitle className="text-2xl font-bold text-blue-600">{stats.contactados}</CardTitle>
+            <p className="text-gray-600">Contactados</p>
+          </Card>
+          <Card className="text-center p-4">
+            <CardTitle className="text-2xl font-bold text-green-600">{stats.completados}</CardTitle>
+            <p className="text-gray-600">Completados</p>
+          </Card>
+        </div>
+
+        {/* Filtro */}
+        <div className="mb-6">
+          <Select value={filtroEstado} onValueChange={setFiltroEstado}>
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="Filtrar por estado" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos los estados</SelectItem>
+              <SelectItem value="pendiente">Pendientes</SelectItem>
+              <SelectItem value="contactado">Contactados</SelectItem>
+              <SelectItem value="completado">Completados</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>

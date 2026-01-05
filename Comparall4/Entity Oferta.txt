@@ -1,0 +1,179 @@
+{
+  "name": "Oferta",
+  "type": "object",
+  "properties": {
+    "operadora": {
+      "type": "string",
+      "enum": [
+        "O2",
+        "Lowi",
+        "Pepephone",
+        "Jazztel",
+        "MasMovil",
+        "Simyo",
+        "Euskaltel",
+        "Movistar",
+        "Digi",
+        "Vodafone",
+        "Orange",
+        "Guuk",
+        "Finetwork"
+      ],
+      "description": "Nombre de la operadora"
+    },
+    "nombre_oferta": {
+      "type": "string",
+      "description": "Nombre comercial de la oferta base"
+    },
+    "tipo": {
+      "type": "string",
+      "enum": [
+        "fibra",
+        "movil",
+        "fibra_movil",
+        "fibra_movil_tv"
+      ],
+      "description": "Tipo de servicio"
+    },
+    "precio_base": {
+      "type": "number",
+      "description": "Precio mensual de la oferta base"
+    },
+    "velocidad_fibra": {
+      "type": "string",
+      "description": "Velocidad de fibra (ej: 300Mb, 600Mb, 1Gb)"
+    },
+    "adecuada_para_uso_intenso": {
+      "type": "boolean",
+      "description": "Si la oferta es adecuada para uso intenso (juegos, teletrabajo)",
+      "default": true
+    },
+    "gb_linea_principal": {
+      "type": "number",
+      "description": "GB de la l\u00ednea m\u00f3vil principal (999 para ilimitados)"
+    },
+    "lineas_moviles_base": {
+      "type": "number",
+      "description": "N\u00famero de l\u00edneas m\u00f3viles incluidas en el precio base",
+      "default": 1
+    },
+    "max_lineas_adicionales": {
+      "type": "number",
+      "description": "N\u00famero m\u00e1ximo de l\u00edneas adicionales que se pueden a\u00f1adir",
+      "default": 0
+    },
+    "precio_linea_adicional": {
+      "type": "number",
+      "description": "Precio por cada l\u00ednea m\u00f3vil adicional al mes"
+    },
+    "gb_linea_adicional": {
+      "type": "number",
+      "description": "GB que incluye cada l\u00ednea adicional"
+    },
+    "incluye_linea_fija": {
+      "type": "boolean",
+      "description": "Si la oferta incluye l\u00ednea fija",
+      "default": false
+    },
+    "incluye_tv": {
+      "type": "boolean",
+      "description": "Si la oferta incluye TV en el paquete base sin coste adicional",
+      "default": false
+    },
+    "minutos": {
+      "type": "string",
+      "description": "Minutos de llamadas incluidos",
+      "default": "Ilimitados"
+    },
+    "permanencia": {
+      "type": "number",
+      "description": "Meses de permanencia requeridos"
+    },
+    "opciones_tv": {
+      "type": "array",
+      "description": "Paquetes de TV disponibles como extra",
+      "items": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "precio": {
+            "type": "number"
+          },
+          "canales": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "opciones_tv_complementarias": {
+      "type": "boolean",
+      "description": "Si es true, se pueden seleccionar m\u00faltiples opciones de TV. Si es false, solo se puede elegir una opci\u00f3n de TV",
+      "default": true
+    },
+    "plataformas_incluidas_base": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Plataformas de streaming incluidas en el paquete base"
+    },
+    "opciones_streaming": {
+      "type": "array",
+      "description": "Plataformas de streaming disponibles como extra",
+      "items": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "precio": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "opciones_streaming_complementarias": {
+      "type": "boolean",
+      "description": "Si es true, se pueden seleccionar m\u00faltiples plataformas de streaming. Si es false, solo se puede elegir una",
+      "default": true
+    },
+    "promocion_precio_base": {
+      "type": "number",
+      "description": "Precio promocional de la oferta base"
+    },
+    "promocion_duracion": {
+      "type": "number",
+      "description": "Duraci\u00f3n de la promoci\u00f3n en meses"
+    },
+    "caracteristicas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "puntuacion": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 5
+    }
+  },
+  "required": [
+    "operadora",
+    "nombre_oferta",
+    "tipo",
+    "precio_base"
+  ],
+  "rls": {
+    "read": {},
+    "write": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

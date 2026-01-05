@@ -1,0 +1,263 @@
+import React from "react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { 
+  Wifi, 
+  Smartphone, 
+  Clock, 
+  Star, 
+  Zap, 
+  CheckCircle,
+  Percent,
+  Tv,
+  Users,
+  Plus
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import DetalleOfertaDialog from "./DetalleOfertaDialog";
+
+
+const COLORES_OPERADORAS = {
+  "O2": "!bg-blue-600",
+  "Lowi": "!bg-purple-600", 
+  "Pepephone": "!bg-green-600",
+  "Jazztel": "!bg-orange-600",
+  "MasMovil": "!bg-indigo-600",
+  "Simyo": "!bg-pink-600",
+  "Euskaltel": "!bg-red-600",
+  "Finetwork": "!bg-rose-500",
+  "Movistar": "!bg-sky-500", 
+  "Digi": "!bg-blue-800",
+  "Vodafone": "!bg-red-700", 
+  "Orange": "!bg-orange-500", 
+  "Guuk": "!bg-teal-500"
+};
+
+const LOGOS_OPERADORAS = {
+  "Euskaltel": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/1a9ff6e43_euskaltel-la-morea-pamplona.png",
+  "MasMovil": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/65dd6f53b_MSMVILsvg.png",
+  "Jazztel": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/56595564d_ChatGPTImage19dic202512_45_57.png",
+  "Lowi": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/53cb06821_Lowi_2025_Logosvg.png",
+  "Vodafone": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/d1022cbcc_png-clipart-logo-vodafone-brand-ziggo-united-kingdom-logo-vodafone.png",
+  "Pepephone": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/ae6fc1b03_logo-pepephone.png",
+  "O2": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/bdd0e8bc3_ChatGPTImage19dic202512_47_13.png",
+  "Simyo": "https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/68c846aed65ae213a3849b31/095baa0a0_pngwingcom.png"
+};
+
+export { COLORES_OPERADORAS, LOGOS_OPERADORAS };
+
+
+export default function TarjetaOferta({ 
+  oferta, 
+  configUsuario,
+  calcularPrecioFinal,
+  onComparar, 
+  estaEnComparacion,
+  mostrarBotonComparar = true 
+}) {
+  const IconoTipo = {
+    "fibra": Wifi,
+    "movil": Smartphone,
+    "fibra_movil": Zap,
+    "fibra_movil_tv": Tv
+  }[oferta.tipo];
+
+  // Función por defecto si no se pasa calcularPrecioFinal
+  const calcularPrecio = (oferta, config) => {
+    if (calcularPrecioFinal && typeof calcularPrecioFinal === 'function') {
+      return calcularPrecioFinal(oferta, config);
+    }
+    
+    // Función de fallback si no se pasa la función
+    let precio = oferta.precio_base || 0;
+    let esPromocional = false;
+    
+    if (oferta.promocion_precio_base) {
+      precio = oferta.promocion_precio_base;
+      esPromocional = true;
+    }
+    
+    return { precio, esPromocional };
+  };
+  
+  const { precio, esPromocional } = calcularPrecio(oferta, configUsuario);
+
+  return (
+    <Dialog>
+      <Card className="neumorphic-out relative overflow-hidden transition-all duration-300 group flex flex-col h-full !bg-[#f0f2f5] border-none">
+        {esPromocional && (
+          <div className="absolute top-2 right-2 bg-rose-500 text-white px-2 py-0.5 text-xs font-bold rounded-full z-10 flex items-center gap-1">
+            <Percent className="w-3 h-3" />
+            OFERTA
+          </div>
+        )}
+
+        {oferta.lineas_moviles_base > 1 && (
+          <div className="absolute top-2 left-2 bg-cyan-500 text-white px-2 py-0.5 text-xs font-bold rounded-full z-10 flex items-center gap-1">
+            <Users className="w-3 h-3" />
+            {oferta.lineas_moviles_base} LÍNEAS INCLUIDAS
+          </div>
+        )}
+
+        <CardHeader className="pb-4 pt-12">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-3">
+              {LOGOS_OPERADORAS[oferta.operadora] ? (
+                <div className="neumorphic-button h-14 min-w-[56px] max-w-[100px] rounded-lg flex items-center justify-center bg-white p-2">
+                  <img src={LOGOS_OPERADORAS[oferta.operadora]} alt={oferta.operadora} className="max-h-full max-w-full object-scale-down" />
+                </div>
+              ) : (
+                <div className={`neumorphic-button w-14 h-14 rounded-lg flex items-center justify-center text-white font-bold text-lg flex-shrink-0 ${COLORES_OPERADORAS[oferta.operadora] || 'bg-gray-500'}`}>
+                  {oferta.operadora.charAt(0)}
+                </div>
+              )}
+              <div>
+                <h3 className="font-bold text-gray-800">{oferta.operadora}</h3>
+                <p className="text-sm text-gray-600">{oferta.nombre_oferta}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              <IconoTipo className="w-5 h-5 text-rose-500" />
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-4 flex-grow flex flex-col">
+          {/* Precio */}
+          <div className="text-center">
+            {configUsuario && (
+              <p className="text-xs text-gray-500">Precio para tu configuración</p>
+            )}
+            <div className="flex items-baseline justify-center gap-2">
+              <span className="text-3xl font-bold text-rose-500">
+                {precio.toFixed(2)}€
+              </span>
+              <span className="text-gray-500">/mes</span>
+            </div>
+            {esPromocional && oferta.promocion_duracion && (
+              <p className="text-xs text-rose-600 mt-1">
+                Promoción {oferta.promocion_duracion} meses
+              </p>
+            )}
+            {configUsuario && oferta.precio_base !== precio && (
+              <p className="text-xs text-gray-400 mt-1">Precio base desde {oferta.precio_base.toFixed(2)}€</p>
+            )}
+            
+            {/* Mostrar ahorro si hay precio actual */}
+            {configUsuario?.precioActual && precio < configUsuario.precioActual && (
+              <div className="mt-2 bg-green-50 border border-green-200 rounded-lg p-2">
+                <p className="text-xs text-green-700 font-semibold">
+                  💰 Ahorras {(configUsuario.precioActual - precio).toFixed(2)}€/mes
+                </p>
+                <p className="text-xs text-green-600">
+                  {((configUsuario.precioActual - precio) * 12).toFixed(0)}€ al año
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Características principales */}
+          <div className="space-y-2">
+            {(oferta.tipo.includes('fibra')) && oferta.velocidad_fibra && (
+              <div className="flex items-center gap-2 text-sm">
+                <Wifi className="w-4 h-4 text-gray-500" />
+                <span className="text-gray-700">Fibra {oferta.velocidad_fibra}</span>
+              </div>
+            )}
+            
+            {(oferta.tipo.includes('movil')) && (
+              <>
+                {oferta.gb_linea_principal && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <Smartphone className="w-4 h-4 text-gray-500" />
+                    <span className="text-gray-700">{oferta.gb_linea_principal === 999 ? 'GB Ilimitados' : `${oferta.gb_linea_principal} GB`}</span>
+                  </div>
+                )}
+              </>
+            )}
+
+            {(oferta.tipo.includes('tv') || (oferta.opciones_tv && oferta.opciones_tv.length > 0)) && (
+              <div className="flex items-center gap-2 text-sm">
+                <Tv className="w-4 h-4 text-gray-500" />
+                <span className="text-gray-700">TV disponible</span>
+              </div>
+            )}
+            
+            {oferta.permanencia > 0 && (
+              <div className="flex items-center gap-2 text-sm">
+                <Clock className="w-4 h-4 text-gray-500" />
+                <span className="text-gray-700">Permanencia {oferta.permanencia} meses</span>
+              </div>
+            )}
+          </div>
+
+          {/* Streaming y Características adicionales */}
+          <div className="space-y-2 mt-auto pt-4">
+            {oferta.plataformas_incluidas_base?.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {oferta.plataformas_incluidas_base?.map(p => (
+                  <Badge key={p} variant="secondary" className="text-xs !bg-rose-100 text-rose-800 border-none">
+                    {p}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            
+            {oferta.caracteristicas?.length > 0 && (
+              <div className="space-y-1">
+                {oferta.caracteristicas.slice(0, 2).map((caracteristica, index) => (
+                  <div key={index} className="flex items-center gap-2 text-xs text-gray-600">
+                    <CheckCircle className="w-3 h-3 text-green-500" />
+                    <span>{caracteristica}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Puntuación */}
+          {oferta.puntuacion && (
+            <div className="flex items-center gap-1 mt-2">
+              {[...Array(5)].map((_, i) => (
+                <Star
+                  key={i}
+                  className={`w-4 h-4 ${
+                    i < oferta.puntuacion ? 'text-yellow-400 fill-current' : 'text-gray-300'
+                  }`}
+                />
+              ))}
+              <span className="text-sm text-gray-600 ml-2">{oferta.puntuacion}/5</span>
+            </div>
+          )}
+
+          {/* Botones de acción */}
+          <div className="pt-2 mt-4 space-y-2">
+             <DialogTrigger asChild>
+                <Button variant="ghost" className="w-full neumorphic-button text-gray-700">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Configurar y ver detalles
+                </Button>
+            </DialogTrigger>
+            {mostrarBotonComparar && onComparar && (
+                <Button
+                  variant="ghost"
+                  className={`w-full neumorphic-button ${estaEnComparacion ? 'neumorphic-button-pressed !bg-rose-50/50 !text-rose-600 font-semibold' : 'text-gray-700'}`}
+                  onClick={() => onComparar(oferta)}
+                >
+                  {estaEnComparacion ? 'En comparación' : 'Comparar'}
+                </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+      <DialogContent className="sm:max-w-[625px] neumorphic-out !bg-[#f0f2f5] border-none">
+        <DetalleOfertaDialog oferta={oferta} configUsuario={configUsuario} />
+      </DialogContent>
+    </Dialog>
+  );
+}
